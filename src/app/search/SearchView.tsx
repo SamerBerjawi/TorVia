@@ -8,6 +8,7 @@ import { notifyError } from '../feedback/toast'
 import { PluginManager } from './PluginManager'
 import { openDialog } from '../dialogs/dialogStore'
 import { useHash } from '../router'
+import { Page } from '../components/Page'
 
 type Phase = { kind: 'idle' } | { kind: 'running' | 'done'; id: number }
 
@@ -94,12 +95,12 @@ export default function SearchView() {
   const sortBy = (key: SearchSort) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' }))
   const aria = (key: SearchSort) => (sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined)
 
-  if (loadError) return <div className="searchpage"><h1>Search</h1><p className="panel__empty" role="alert">{loadError}</p></div>
-  if (!plugins) return <p className="panel__empty" role="status">Loading search…</p>
+  if (loadError) return <Page title="Search"><p className="panel__empty" role="alert">{loadError}</p></Page>
+  if (!plugins) return <Page title="Search"><p className="panel__empty" role="status">Loading search…</p></Page>
 
   return (
-    <div className="searchpage">
-      <header className="settings__head"><h1>Search</h1></header>
+    // Results scroll inside their own panel; before a search the page (plugin manager) scrolls as a whole.
+    <Page title="Search" fill={phase.kind !== 'idle'} className="searchpage">
       {pattern && enabled.length === 0 && wanted !== null && <p className="searchpage__wanted">Looking for <strong>{pattern}</strong>, exactly {formatBytes(wanted)} ({wanted.toLocaleString()} bytes). Set up a search plugin below, then search.</p>}
       {enabled.length === 0 ? (
         <p className="panel__empty">No search plugin is enabled yet. Add one below to search for torrents.</p>
@@ -157,6 +158,6 @@ export default function SearchView() {
         </>
       )}
       <PluginManager plugins={plugins} onChanged={() => loadPlugins()} startOpen={enabled.length === 0} />
-    </div>
+    </Page>
   )
 }

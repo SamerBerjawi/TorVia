@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon'
 import { openDialog } from '../dialogs/dialogStore'
 import { DeleteIcon, RefreshIcon, RssIcon } from '../icons'
 import { useEngine } from '../store'
+import { Page } from '../components/Page'
 
 type Tab = 'feeds' | 'rules'
 
@@ -40,20 +41,21 @@ function usePolled<T>(load: (s: AbortSignal) => Promise<T>, ms: number) {
 export default function RssView() {
   const [tab, setTab] = useState<Tab>('feeds')
   return (
-    <div className="rss">
-      <header className="settings__head">
-        <h1>RSS</h1>
+    <Page
+      title="RSS" fill className="rss"
+      actions={(
         <div className="tabs tabs--inline" role="tablist" aria-label="RSS sections">
           {(['feeds', 'rules'] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} aria-controls={`rss-${t}`} onClick={() => setTab(t)}>{t === 'feeds' ? 'Feeds & articles' : 'Download rules'}</button>
           ))}
         </div>
-      </header>
+      )}
+    >
       <RssSwitches />
       <div role="tabpanel" id={`rss-${tab}`} className="rss__body">
         {tab === 'feeds' ? <FeedsTab /> : <RulesTab />}
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -340,7 +342,7 @@ function RuleEditor({ name, rule, ruleNames, feeds, categories, tags, onSaved }:
           {feeds.length === 0 && <span className="muted">Add a feed first.</span>}
           {feeds.map((f) => <label key={f.path}><input type="checkbox" checked={d.affectedFeeds.includes(f.url ?? '')} onChange={() => toggleFeed(f.url ?? '')} />{f.name}</label>)}
         </fieldset>
-        <h3 className="rss__subhead">Add matching torrents with</h3>
+        <h3 className="section-title">Add matching torrents with</h3>
         <div className="fieldrow">
           <label className="field"><span>Category</span>
             <select value={d.category} onChange={(e) => set({ category: e.target.value })} aria-label={`${name}: category`}>
@@ -378,8 +380,8 @@ function RulePreview({ name, tick, dirty, hasFeeds }: { name: string; tick: numb
   }, [name, tick])
   const total = state.status === 'ok' ? state.matches.reduce((n, m) => n + m.titles.length, 0) : 0
   return (
-    <section className="rss__preview" aria-labelledby={id}>
-      <h3 id={id} className="rss__subhead">Matching articles{state.status === 'ok' && total > 0 ? ` · ${total}` : ''}</h3>
+    <section className="rss__preview sidepanel" aria-labelledby={id}>
+      <h3 id={id} className="section-title">Matching articles{state.status === 'ok' && total > 0 ? ` · ${total}` : ''}</h3>
       <p className="muted">{dirty ? 'Shows the saved rule. Save to update.' : 'Articles in the chosen feeds that this rule matches now. While automatic downloading is on, qBittorrent adds the unread ones as soon as the rule is saved.'}</p>
       {state.status === 'loading' ? <p className="muted" role="status">Loading…</p>
         : state.status === 'error' ? <p className="setting__error" role="alert">{state.message}</p>

@@ -11,6 +11,9 @@ All notable changes to Torvia are documented here. The format follows [Keep a Ch
 - **Tags for download rules**, next to the category and save path.
 - **Rule preview:** each rule's editor lists the articles it matches now (qBittorrent's own matching), updated on every save.
 
+### Changed
+- **One page layout:** Search, RSS, Create, Statistics, Logs and Settings now share the same width, margins and header (title on the left, the page's own controls on the right, staying in view as you scroll), in every style. They used to be anywhere from 380 to 1400 pixels wide. Statistics gets a title, Settings lists its sections in a column beside them, Create shows its tasks beside the form, and inputs have one height everywhere. On narrow screens each page stacks into a single column.
+
 ### Fixed
 - Download rules: the category and save path you chose were silently ignored. qBittorrent 5 reads them from a newer part of the rule, which Torvia didn't write; it does now.
 - A feed added while automatic fetching is off stayed empty until you pressed *Refresh*: Torvia now fetches it once when it's added, and shows new articles within seconds instead of at the next 20-second check.

@@ -3,6 +3,7 @@ import type { LogEntry, LogLevel } from '@/api/logs'
 import { logsApi } from '@/api/logs'
 import { ApiError } from '@/api/transport'
 import { filterLog, levelName, logToText, mergeLog } from '@/domain/logs'
+import { Page } from '../components/Page'
 
 const LEVELS: { id: LogLevel; label: string }[] = [
   { id: 'critical', label: 'Critical' }, { id: 'warning', label: 'Warning' }, { id: 'info', label: 'Info' }, { id: 'normal', label: 'Normal' },
@@ -57,11 +58,7 @@ export default function LogsView() {
   }
 
   return (
-    <div className="logs">
-      <header className="settings__head">
-        <h1>Logs</h1>
-        <input type="search" className="settings__search" placeholder="Search log" aria-label="Search log" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </header>
+    <Page title="Logs" fill className="logs" actions={<input type="search" className="page__search" placeholder="Search log" aria-label="Search log" value={query} onChange={(e) => setQuery(e.target.value)} />}>
       <div className="logs__bar">
         <fieldset className="logs__levels">
           <legend className="sr-only">Show levels</legend>
@@ -84,6 +81,6 @@ export default function LogsView() {
           </li>
         ))}
       </ol>
-    </div>
+    </Page>
   )
 }
