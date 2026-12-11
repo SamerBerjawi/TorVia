@@ -27,10 +27,11 @@ test('logs: shows qBittorrent’s log, filters by level and text', async ({ page
   expect(errors).toEqual([])
 })
 
-test('rss: name, fetch and rename a feed; rule with tags, save path and a preview; auto-download switch', async ({ page }) => {
+test('rss: name, fetch and rename a feed; rule with a new category and tags, save path and a preview; auto-download switch', async ({ page }) => {
   const errors = trackErrors(page)
   const id = Date.now()
   const feed = await serveFeed([`Torvia E2E Show S01E01 1080p ${id}`, `Torvia E2E Show S01E02 1080p ${id}`, `Torvia E2E Show S01E03 720p ${id}`])
+  const category = `E2E RSS ${id}`, tagA = `rss-a-${id}`, tagB = `rss-b-${id}`
   const api = async <T,>(path: string) => (await (await page.request.get(`/api/v2/${path}`)).json()) as T
   const pref = async (key: string) => (await api<Record<string, unknown>>('app/preferences'))[key]
   await setAppearance(page, 'graphite')
@@ -77,7 +78,20 @@ test('rss: name, fetch and rename a feed; rule with tags, save path and a previe
     await expect(page.getByText('Choose at least one feed and save to see what matches.')).toBeVisible()
     await page.getByLabel(`${rule}: must contain`).fill('1080p')
     await page.getByRole('group', { name: 'Apply to feeds' }).getByLabel(renamed).check()
-    await page.getByLabel(`${rule}: tags`).fill('e2e-a, e2e-b, e2e-a')
+    // Category and tags are dropdowns that can create a name; the new names reach qBittorrent when the rule is saved.
+    await page.getByRole('combobox', { name: `${rule}: category` }).click()
+    await page.getByLabel('Find or create a category').fill(category)
+    await page.getByRole('option', { name: `Create “${category}”` }).click()
+    await expect(page.getByRole('combobox', { name: `${rule}: category` })).toContainText(`${category}new`)
+    await page.getByRole('combobox', { name: `${rule}: tags` }).click()
+    const tagSearch = page.getByLabel('Find or create a tag')
+    await tagSearch.fill(tagA); await page.keyboard.press('Enter')
+    await tagSearch.fill(tagB); await page.getByRole('option', { name: `Create “${tagB}”` }).click()
+    await tagSearch.fill('a,b')
+    await expect(page.getByText('Can’t create it: Tags can’t contain commas')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('combobox', { name: `${rule}: tags` })).toContainText(`${tagA}new${tagB}new`)
+    await expect(page.getByText(`Saving also creates category “${category}” and tags “${tagA}”, “${tagB}” in qBittorrent.`)).toBeVisible()
     await page.getByLabel(`${rule}: save path`).fill('/downloads/rss')
     await page.getByRole('button', { name: 'Save rule' }).click()
     await expect(page.getByText(`Saved ${rule}`)).toBeVisible()
@@ -86,12 +100,17 @@ test('rss: name, fetch and rename a feed; rule with tags, save path and a previe
     await expect(matches).toContainText(`S01E01 1080p ${id}`)
     await expect(matches).toContainText(`S01E02 1080p ${id}`)
     await expect(matches).not.toContainText('720p')
-    type Rule = { mustContain: string; affectedFeeds: string[]; torrentParams: { tags: string[]; save_path: string; use_auto_tmm?: boolean } }
+    type Rule = { mustContain: string; affectedFeeds: string[]; torrentParams: { category: string; tags: string[]; save_path: string; use_auto_tmm?: boolean } }
     const saved = (await api<Record<string, Rule>>('rss/rules'))[rule]
     expect(saved?.mustContain).toBe('1080p')
     expect(saved?.affectedFeeds).toEqual([feed.url])
-    expect(saved?.torrentParams).toMatchObject({ tags: ['e2e-a', 'e2e-b'], save_path: '/downloads/rss', use_auto_tmm: false })
-    await expect(page.getByText('matches “1080p” · tags e2e-a, e2e-b')).toBeVisible()
+    expect(saved?.torrentParams).toMatchObject({ category, tags: [tagA, tagB], save_path: '/downloads/rss', use_auto_tmm: false })
+    expect(Object.keys(await api<Record<string, unknown>>('torrents/categories'))).toContain(category)
+    expect(await api<string[]>('torrents/tags')).toEqual(expect.arrayContaining([tagA, tagB]))
+    await expect(page.getByText(`matches “1080p” · category ${category} · tags ${tagA}, ${tagB}`)).toBeVisible()
+    // Once they exist they are ordinary choices: no "new" mark, nothing more to create.
+    await expect(page.getByRole('combobox', { name: `${rule}: category` })).toHaveText(category)
+    await expect(page.getByText(/Saving also creates/)).toHaveCount(0)
 
     // Rename the rule from its editor.
     const ruleRenamed = `${rule}-renamed`
@@ -111,6 +130,8 @@ test('rss: name, fetch and rename a feed; rule with tags, save path and a previe
     await expect(feeds.getByRole('button', { name: new RegExp(renamed) })).toHaveCount(0, { timeout: 10_000 })
   } finally {
     await page.request.post('/api/v2/app/setPreferences', { form: { json: JSON.stringify({ rss_auto_downloading_enabled: false }) } })
+    await page.request.post('/api/v2/torrents/removeCategories', { form: { categories: category } })
+    await page.request.post('/api/v2/torrents/deleteTags', { form: { tags: `${tagA},${tagB}` } })
     await feed.close()
   }
   expect(errors).toEqual([])

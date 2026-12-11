@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { preferencesApi, type Preferences } from '@/api/preferences'
 import { rssApi, type RssRule } from '@/api/rss'
+import { torrentsApi } from '@/api/torrents'
 import { ApiError } from '@/api/transport'
 import {
   applyRuleForm, articlesOf, downloadLink, feedNameFromUrl, flattenFeeds, flattenTree, joinPath, parentPath, parseMatches, parseRssTree,
   ruleDefinition, ruleForm, sameRuleForm, validateFeedName, type RssNode, type RuleForm,
 } from '@/domain/rss'
-import { validateRuleName } from '@/domain/labels'
+import { newLabels, parseTagNames, validateCategoryName, validateRuleName, validateTagName } from '@/domain/labels'
 import { run } from '../actions/run'
 import { Icon } from '../components/Icon'
+import { CategoryPicker, TagPicker } from '../components/LabelPicker'
 import { openDialog } from '../dialogs/dialogStore'
 import { DeleteIcon, RefreshIcon, RssIcon } from '../icons'
 import { useEngine } from '../store'
@@ -300,7 +302,6 @@ function RulesTab() {
 function RuleEditor({ name, rule, ruleNames, feeds, categories, tags, onSaved }: {
   name: string; rule: RssRule; ruleNames: readonly string[]; feeds: RssNode[]; categories: string[]; tags: readonly string[]; onSaved: (name: string) => void
 }) {
-  const id = useId()
   const saved = useMemo(() => ruleForm(rule), [rule])
   const [d, setD] = useState<RuleForm>(saved)
   const [newName, setNewName] = useState(name)
@@ -312,8 +313,11 @@ function RuleEditor({ name, rule, ruleNames, feeds, categories, tags, onSaved }:
   const regexError = d.useRegex ? [d.mustContain, d.mustNotContain].map((p) => { try { new RegExp(p); return null } catch { return 'Not a valid regular expression' } }).find(Boolean) ?? null : null
   const dirty = target !== name || !sameRuleForm(d, saved)
   const toggleFeed = (url: string) => set({ affectedFeeds: d.affectedFeeds.includes(url) ? d.affectedFeeds.filter((u) => u !== url) : [...d.affectedFeeds, url] })
-  // A category that no longer exists still shows, so saving doesn't silently drop it.
-  const categoryOptions = d.category && !categories.includes(d.category) ? [d.category, ...categories] : categories
+  const pickedTags = parseTagNames(d.tags)
+  // Picked names qBittorrent doesn't have yet are created on save, before the rule that uses them.
+  const newCategory = newLabels([d.category], categories)
+  const newTags = newLabels(pickedTags, tags)
+  const creating = [...newCategory.map((c) => `category “${c}”`), ...(newTags.length ? [`${newTags.length === 1 ? 'tag' : 'tags'} ${newTags.map((t) => `“${t}”`).join(', ')}`] : [])]
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -321,6 +325,8 @@ function RuleEditor({ name, rule, ruleNames, feeds, categories, tags, onSaved }:
     setBusy(true)
     // Content first, then the name: a failed rename never loses the edits.
     const ok = await run(async () => {
+      for (const c of newCategory) await torrentsApi.createCategory(c, '')
+      if (newTags.length > 0) await torrentsApi.createTags(newTags)
       await rssApi.setRule(name, applyRuleForm(rule, d))
       if (target !== name) await rssApi.renameRule(name, target)
     }, { success: `Saved ${target}`, failure: 'Could not save rule' })
@@ -344,16 +350,14 @@ function RuleEditor({ name, rule, ruleNames, feeds, categories, tags, onSaved }:
         </fieldset>
         <h3 className="section-title">Add matching torrents with</h3>
         <div className="fieldrow">
-          <label className="field"><span>Category</span>
-            <select value={d.category} onChange={(e) => set({ category: e.target.value })} aria-label={`${name}: category`}>
-              <option value="">None</option>{categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
-          <label className="field"><span>Tags</span>
-            <input value={d.tags} list={`${id}-tags`} placeholder="Comma separated" onChange={(e) => set({ tags: e.target.value })} aria-label={`${name}: tags`} />
-            <datalist id={`${id}-tags`}>{tags.map((t) => <option key={t} value={t} />)}</datalist>
-          </label>
+          <div className="field"><span>Category</span>
+            <CategoryPicker label={`${name}: category`} known={categories} value={d.category} onChange={(category) => set({ category })} validateNew={(n) => validateCategoryName(n, categories)} />
+          </div>
+          <div className="field"><span>Tags</span>
+            <TagPicker label={`${name}: tags`} known={tags} value={pickedTags} onChange={(picked) => set({ tags: picked.join(', ') })} validateNew={validateTagName} />
+          </div>
         </div>
+        {creating.length > 0 && <small className="muted">Saving also creates {creating.join(' and ')} in qBittorrent.</small>}
         <label className="field"><span>Save to</span><input value={d.savePath} placeholder="Default: the category’s folder, or qBittorrent’s save path" onChange={(e) => set({ savePath: e.target.value })} aria-label={`${name}: save path`} /></label>
         <div className="rss__formfoot">
           <button type="submit" className="btn btn--accent" disabled={busy || !dirty || regexError !== null || nameError !== null}>Save rule</button>

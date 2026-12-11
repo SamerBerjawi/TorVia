@@ -482,6 +482,25 @@
 .menu__sep { height: 1px; margin: 5px 4px; background: var(--border); }
 .menu__empty { padding: 10px; color: var(--text-4); font-size: 12px; }
 
+/* Category / tag pickers (components/LabelPicker.tsx): a select-like button; the popup filters and can create. */
+.picker { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 3px 8px 3px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--input); color: var(--text); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
+.picker:disabled { opacity: .5; cursor: default; }
+.picker[data-popup-open] { border-color: var(--accent); }
+.picker__value { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.picker__none { color: var(--text-4); }
+.picker__caret { flex: none; color: var(--text-4); }
+.picker__chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--chip); font-size: 12px; line-height: 20px; }
+.picker__new { margin-left: 6px; padding: 0 5px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent-text); font-size: 10.5px; font-weight: 600; line-height: 16px; }
+.picker__popup { width: max(var(--anchor-width), 240px); max-width: var(--available-width); max-height: min(var(--available-height), 340px); display: flex; flex-direction: column; overflow: hidden; }
+.picker__search { flex: none; height: 32px; margin: 0 0 5px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--input); color: var(--text); font: 13px var(--font-ui); }
+.picker__list { min-height: 0; overflow-y: auto; }
+.picker__item { height: auto; min-height: 30px; }
+.picker__item .menu__text { white-space: normal; overflow-wrap: anywhere; }
+.picker__item[data-highlighted] :is(.picker__new, .picker__none) { background: transparent; color: inherit; }
+.picker__popup .menu__empty:empty { display: none; }
+.picker__mark { flex: none; display: grid; place-items: center; width: 14px; }
+.picker__error { margin: 4px 8px 6px; color: var(--danger); font-size: 12px; }
+
 /* Toasts */
 .toasts { position: fixed; z-index: 60; right: 16px; bottom: 44px; width: min(380px, calc(100vw - 32px)); outline: 0; }
 .toast { position: absolute; right: 0; bottom: 0; width: 100%; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
