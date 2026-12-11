@@ -79,6 +79,17 @@ for (const skin of SKINS) {
       await page.goto('/#/settings')
       await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
       await audit(page, `${skin}/${mode} settings`)
+      await page.goto('/#/rss')
+      await expect(page.getByRole('switch', { name: 'Fetch feeds automatically' })).toBeVisible()
+      await audit(page, `${skin}/${mode} rss feeds`)
+      await page.getByRole('tab', { name: 'Download rules' }).click()
+      const rule = `a11y-${skin}-${mode}`
+      await page.getByLabel('New rule name').fill(rule)
+      await page.getByRole('button', { name: 'Add rule' }).click()
+      await expect(page.getByLabel(`${rule}: must contain`)).toBeVisible()
+      await audit(page, `${skin}/${mode} rss rule editor`)
+      await page.getByRole('button', { name: `Delete rule ${rule}` }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
 
       // cleanup
       await page.goto('/#/')

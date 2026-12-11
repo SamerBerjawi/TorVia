@@ -32,6 +32,7 @@ export const SECTIONS = [
   { id: 'connection', label: 'Connection' },
   { id: 'queueing', label: 'Queueing' },
   { id: 'seeding', label: 'BitTorrent & seeding' },
+  { id: 'rss', label: 'RSS' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'webui', label: 'Web UI' },
   { id: 'advanced', label: 'Advanced' },
@@ -83,6 +84,17 @@ export const FIELDS: readonly Field[] = [
   { key: 'max_seeding_time_enabled', section: 'seeding', label: 'Limit seeding time', type: 'bool' },
   { key: 'max_seeding_time', section: 'seeding', label: 'Seeding time limit', type: 'int', min: 0, unit: 'minutes', enabledBy: 'max_seeding_time_enabled' },
 
+  {
+    key: 'rss_processing_enabled', section: 'rss', label: 'Fetch RSS feeds automatically', type: 'bool',
+    help: 'Checks every feed for new articles on a schedule. Download rules only see articles that have been fetched.',
+    keywords: 'feed refresh update poll',
+  },
+  { key: 'rss_refresh_interval', section: 'rss', label: 'Check feeds every', type: 'int', min: 1, unit: 'minutes', enabledBy: 'rss_processing_enabled', keywords: 'feed refresh interval' },
+  {
+    key: 'rss_auto_downloading_enabled', section: 'rss', label: 'Download matching RSS articles automatically', type: 'bool',
+    help: 'Runs your download rules (RSS page → Download rules) on newly fetched articles.',
+    keywords: 'auto downloader rules feed torrent',
+  },
   {
     key: 'web_ui_session_timeout', section: 'signin', label: 'Sign out after being idle', type: 'timeout',
     help: 'How long a sign-in lasts without any activity. Torvia keeps the session alive while it is open, so this mostly applies after you close the tab or your device sleeps. “Never” keeps you signed in until you sign out: use it only on devices you trust.',

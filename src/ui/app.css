@@ -600,14 +600,20 @@
 .logs__list li[data-level='warning'] .logs__lvl, .logs__list li[data-level='warning'] .logs__msg { color: var(--st-stall); }
 
 /* rss */
-.rss { max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; height: 100%; display: flex; flex-direction: column; }
+.rss { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; height: 100%; display: flex; flex-direction: column; }
 .tabs--inline { border: 0; padding: 0; }
 .rss__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rss__split { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; }
 .rss__tree, .rss__articles { min-height: 0; overflow: auto; }
 .rss__add { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.rss__add input, .rss__editor input:not([type='checkbox']), .rss__editor select { flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--input); color: var(--text); font: 13px var(--font-ui); }
-.rss__add input[aria-invalid='true'] { border-color: var(--st-err); }
+.rss__add input, .rss__rename input { flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--input); color: var(--text); font: 13px var(--font-ui); }
+.rss__add input[aria-invalid='true'], .rss__rename input[aria-invalid='true'], .rss__form input[aria-invalid='true'] { border-color: var(--st-err); }
+.rss__add .setting__error { flex-basis: 100%; }
+.rss__prefs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 0 0 12px; font-size: 13px; color: var(--text-2); }
+.rss__prefs label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.rss__prefs .muted { font-size: 12px; }
+.rss__warn { font-size: 12px; color: var(--st-err); }
+.rss__rename { display: flex; flex: 1 1 320px; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rss__list { list-style: none; margin: 8px 0; padding: 0; }
 .rss__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .rss__spacer { flex: 1; }
@@ -618,10 +624,18 @@
 .rss__row-actions { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
 .rss__rulelist li { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .rss__rulehead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.rss__editor { display: grid; gap: 10px; padding: 12px 0 4px 26px; max-width: 560px; }
+.rss__editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 14px 0 6px 26px; }
+.rss__form { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.rss__subhead { margin: 6px 0 0; font: 600 11px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.rss__formfoot { display: flex; align-items: center; gap: 12px; }
+.rss__preview { align-self: start; min-width: 0; max-height: 560px; overflow: auto; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.rss__preview > p { margin: 4px 0 10px; font-size: 12px; }
+.rss__matches h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rss__matches ul { list-style: none; margin: 0; padding: 0; }
+.rss__matches li { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
 .rss__feedpick { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); }
 .rss__feedpick label { display: inline-flex; align-items: center; gap: 6px; }
-@media (max-width: 800px) { .rss__split { grid-template-columns: 1fr; } }
+@media (max-width: 800px) { .rss__split, .rss__editor { grid-template-columns: 1fr; } .rss__editor { padding-left: 0; } }
 
 /* search */
 .searchpage { max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; height: 100%; display: flex; flex-direction: column; }

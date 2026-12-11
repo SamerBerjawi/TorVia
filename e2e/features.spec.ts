@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { fakeMagnet, fakeTorrentFile, setAppearance, signIn, trackErrors } from './helpers'
+import { fakeMagnet, fakeTorrentFile, serveFeed, setAppearance, signIn, trackErrors } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -27,33 +27,92 @@ test('logs: shows qBittorrent’s log, filters by level and text', async ({ page
   expect(errors).toEqual([])
 })
 
-test('rss: add and remove a feed, create edit and delete a rule', async ({ page }) => {
+test('rss: name, fetch and rename a feed; rule with tags, save path and a preview; auto-download switch', async ({ page }) => {
   const errors = trackErrors(page)
+  const id = Date.now()
+  const feed = await serveFeed([`Torvia E2E Show S01E01 1080p ${id}`, `Torvia E2E Show S01E02 1080p ${id}`, `Torvia E2E Show S01E03 720p ${id}`])
+  const api = async <T,>(path: string) => (await (await page.request.get(`/api/v2/${path}`)).json()) as T
+  const pref = async (key: string) => (await api<Record<string, unknown>>('app/preferences'))[key]
   await setAppearance(page, 'graphite')
   await signIn(page)
-  await page.getByRole('link', { name: 'RSS' }).click()
-  const id = Date.now()
-  // Feed (the URL is unreachable on purpose: adding must still work, fetching just fails quietly).
-  await page.getByLabel('Feed URL').fill(`http://torvia-e2e-${id}.invalid/feed.xml`)
-  await page.getByRole('button', { name: 'Add feed' }).click()
-  const feed = page.getByRole('list', { name: 'Feeds' }).getByRole('button', { name: new RegExp(`torvia-e2e-${id}`) })
-  await expect(feed).toBeVisible({ timeout: 10_000 })
-  await feed.click()
-  await page.getByRole('button', { name: /^Remove$/ }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove feed' }).click()
-  await expect(feed).toHaveCount(0, { timeout: 10_000 })
-  // Rule
-  await page.getByRole('tab', { name: 'Download rules' }).click()
-  const rule = `e2e-rule-${id}`
-  await page.getByLabel('New rule name').fill(rule)
-  await page.getByRole('button', { name: 'Add rule' }).click()
-  await page.getByLabel(`${rule}: must contain`).fill('1080p')
-  await page.getByRole('button', { name: 'Save rule' }).click()
-  await expect(page.getByText(`Saved ${rule}`)).toBeVisible()
-  await expect(page.getByText('matches “1080p”')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: `Delete rule ${rule}` }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
-  await expect(page.getByLabel(`Enable rule ${rule}`)).toHaveCount(0, { timeout: 10_000 })
+  try {
+    await page.getByRole('link', { name: 'RSS' }).click()
+
+    // Master switch: turning it on asks first (qBittorrent grabs every unread match at once), turning it off doesn't.
+    const auto = page.getByRole('switch', { name: 'Download matching articles automatically' })
+    await expect(auto).not.toBeChecked()
+    await auto.click()
+    await page.getByRole('alertdialog', { name: 'Download matching articles automatically?' }).getByRole('button', { name: 'Turn on' }).click()
+    await expect(auto).toBeChecked()
+    expect(await pref('rss_auto_downloading_enabled')).toBe(true)
+    await expect(page.getByText(/Feeds aren’t fetched automatically/)).toBeVisible()
+    await auto.click()
+    await expect(auto).not.toBeChecked()
+    expect(await pref('rss_auto_downloading_enabled')).toBe(false)
+
+    // A named feed is fetched right away, even with automatic fetching off.
+    const name = `E2E Shows ${id}`
+    await page.getByLabel('Feed URL').fill(feed.url)
+    await page.getByLabel('Feed name (optional)').fill(name)
+    await page.getByRole('button', { name: 'Add feed' }).click()
+    const feeds = page.getByRole('list', { name: 'Feeds' })
+    await expect(feeds.getByRole('button', { name: new RegExp(name) })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(`Torvia E2E Show S01E01 1080p ${id}`)).toBeVisible({ timeout: 15_000 })
+
+    // Rename it; a taken name is refused before anything is sent.
+    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    const newName = page.getByLabel(`New name for ${name}`)
+    await newName.fill('a\\b')
+    await expect(page.getByText('Names can’t contain “\\”')).toBeVisible()
+    const renamed = `E2E Renamed ${id}`
+    await newName.fill(renamed); await page.getByRole('button', { name: 'Save name' }).click()
+    await expect(feeds.getByRole('button', { name: new RegExp(renamed) })).toBeVisible({ timeout: 10_000 })
+    expect(Object.keys(await api<Record<string, unknown>>('rss/items'))).toContain(renamed)
+
+    // Rule: filter, feed, tags and save path reach qBittorrent where it reads them (torrentParams); the preview shows the matches.
+    await page.getByRole('tab', { name: 'Download rules' }).click()
+    const rule = `e2e-rule-${id}`
+    await page.getByLabel('New rule name').fill(rule)
+    await page.getByRole('button', { name: 'Add rule' }).click()
+    await expect(page.getByText('Choose at least one feed and save to see what matches.')).toBeVisible()
+    await page.getByLabel(`${rule}: must contain`).fill('1080p')
+    await page.getByRole('group', { name: 'Apply to feeds' }).getByLabel(renamed).check()
+    await page.getByLabel(`${rule}: tags`).fill('e2e-a, e2e-b, e2e-a')
+    await page.getByLabel(`${rule}: save path`).fill('/downloads/rss')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText(`Saved ${rule}`)).toBeVisible()
+    const matches = page.getByRole('list', { name: `Matches in ${renamed}` })
+    await expect(matches.getByRole('listitem')).toHaveCount(2, { timeout: 10_000 })
+    await expect(matches).toContainText(`S01E01 1080p ${id}`)
+    await expect(matches).toContainText(`S01E02 1080p ${id}`)
+    await expect(matches).not.toContainText('720p')
+    type Rule = { mustContain: string; affectedFeeds: string[]; torrentParams: { tags: string[]; save_path: string; use_auto_tmm?: boolean } }
+    const saved = (await api<Record<string, Rule>>('rss/rules'))[rule]
+    expect(saved?.mustContain).toBe('1080p')
+    expect(saved?.affectedFeeds).toEqual([feed.url])
+    expect(saved?.torrentParams).toMatchObject({ tags: ['e2e-a', 'e2e-b'], save_path: '/downloads/rss', use_auto_tmm: false })
+    await expect(page.getByText('matches “1080p” · tags e2e-a, e2e-b')).toBeVisible()
+
+    // Rename the rule from its editor.
+    const ruleRenamed = `${rule}-renamed`
+    await page.getByLabel(`${rule}: name`).fill(ruleRenamed)
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText(`Saved ${ruleRenamed}`)).toBeVisible()
+    await expect(page.getByLabel(`Enable rule ${ruleRenamed}`)).toBeVisible({ timeout: 10_000 })
+    expect(Object.keys(await api<Record<string, unknown>>('rss/rules'))).toEqual(expect.arrayContaining([ruleRenamed]))
+
+    await page.getByRole('button', { name: `Delete rule ${ruleRenamed}` }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
+    await expect(page.getByLabel(`Enable rule ${ruleRenamed}`)).toHaveCount(0, { timeout: 10_000 })
+    await page.getByRole('tab', { name: 'Feeds & articles' }).click()
+    await feeds.getByRole('button', { name: new RegExp(renamed) }).click()
+    await page.getByRole('button', { name: /^Remove$/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove feed' }).click()
+    await expect(feeds.getByRole('button', { name: new RegExp(renamed) })).toHaveCount(0, { timeout: 10_000 })
+  } finally {
+    await page.request.post('/api/v2/app/setPreferences', { form: { json: JSON.stringify({ rss_auto_downloading_enabled: false }) } })
+    await feed.close()
+  }
   expect(errors).toEqual([])
 })
 

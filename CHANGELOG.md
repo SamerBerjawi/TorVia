@@ -6,6 +6,15 @@ All notable changes to Torvia are documented here. The format follows [Keep a Ch
 
 ### Added
 - **Switch Web UIs from Torvia:** *Settings → Web UI* can turn the alternative Web UI off (back to qBittorrent's built-in Web UI) or point qBittorrent at another Web UI folder, such as VueTorrent. Before saving a folder, Torvia asks qBittorrent whether it really holds a Web UI (`public/index.html`): a wrong folder would make every page fail to load. It then shows how to come back, saves and reloads the page into the new Web UI. Until now the only way out of Torvia was qBittorrent's desktop app or its config file.
+- **RSS automation switches:** the RSS page has *Fetch feeds automatically* and *Download matching articles automatically* (also in *Settings → RSS*, with the refresh interval). Turning on automatic downloading asks first: qBittorrent then immediately downloads every unread article that an enabled rule matches.
+- **Name and rename feeds:** a feed can get its own name when you add it (it used to be named after the website's host), and feeds and folders can be renamed. Rules can be renamed in their editor.
+- **Tags for download rules**, next to the category and save path.
+- **Rule preview:** each rule's editor lists the articles it matches now (qBittorrent's own matching), updated on every save.
+
+### Fixed
+- Download rules: the category and save path you chose were silently ignored. qBittorrent 5 reads them from a newer part of the rule, which Torvia didn't write; it does now.
+- A feed added while automatic fetching is off stayed empty until you pressed *Refresh*: Torvia now fetches it once when it's added, and shows new articles within seconds instead of at the next 20-second check.
+- The *Download rules* editor was squeezed into a narrow column with oversized fields; it now uses the page width, with the preview beside the form.
 
 ## [0.1.3] - 2026-11-15
 

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, type Page } from '@playwright/test'
 
 export const PASSWORD = 'torvia-e2e-password' // matches e2e/qbt-config.mjs (test container only)
@@ -43,4 +45,19 @@ export function fakeTorrentFile(root: string, files: Record<string, number>): { 
   const list = Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([p, len]) => `d6:lengthi${len}e4:pathl${p.split('/').map(bstr).join('')}ee`).join('')
   const head = `d4:infod5:filesl${list}e4:name${bstr(root)}12:piece lengthi${pieceLen}e6:pieces${pieces.length}:`
   return { name: `${root}.torrent`, mimeType: 'application/x-bittorrent', buffer: Buffer.concat([Buffer.from(head), pieces, Buffer.from('ee')]) }
+}
+
+/**
+ * Serves a small RSS 2.0 feed from the test runner for the qBittorrent container to fetch (host.docker.internal: Docker Desktop
+ * has it, run-qbt.sh adds it on Linux; override with E2E_FEED_HOST). Enclosures point nowhere, so nothing is ever downloaded.
+ */
+export async function serveFeed(titles: readonly string[]): Promise<{ url: string; close: () => Promise<void> }> {
+  const host = process.env['E2E_FEED_HOST'] ?? 'host.docker.internal'
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const items = titles.map((t, i) => `<item><title>${esc(t)}</title><guid isPermaLink="false">torvia-e2e-${i}-${esc(t)}</guid><pubDate>${new Date(Date.UTC(2026, 0, i + 1)).toUTCString()}</pubDate><enclosure url="http://torvia-e2e.invalid/${i}.torrent" type="application/x-bittorrent" length="1"/></item>`).join('')
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Torvia E2E</title><link>http://torvia-e2e.invalid/</link><description>Test feed</description>${items}</channel></rss>`
+  const server = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'application/rss+xml; charset=utf-8' }); res.end(xml) })
+  await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve))
+  const { port } = server.address() as AddressInfo
+  return { url: `http://${host}:${port}/feed.xml`, close: () => new Promise<void>((resolve) => server.close(() => resolve())) }
 }
