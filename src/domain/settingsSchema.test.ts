@@ -57,6 +57,13 @@ describe('settings schema', () => {
     expect(validateField(f, 365 * 24 * 3600 + 1)).toMatch(/At most 1 year/)
     expect(validateField(f, Number.NaN)).toBe('Enter a number of minutes')
   })
+  it('lets you switch Web UIs, found by the words people use', () => {
+    const prefs = { alternative_webui_enabled: true, alternative_webui_path: '/torvia', dht: true }
+    for (const q of ['web ui', 'theme', 'files location', 'vuetorrent']) expect(visibleFields(prefs, q).map((x) => x.key), q).toEqual(['alternative_webui_enabled', 'alternative_webui_path'])
+    expect(visibleFields(prefs, 'built-in').map((x) => x.key)).toEqual(['alternative_webui_enabled'])
+    expect(isActive(field('alternative_webui_path'), { alternative_webui_enabled: false })).toBe(false)
+    expect(validateField(field('alternative_webui_path'), ' ')).toBe('Required')
+  })
   it('is found by plain-language searches', () => {
     const prefs = { web_ui_session_timeout: 3600, dht: true }
     for (const q of ['sign out', 'logout', 'idle', 'session']) expect(visibleFields(prefs, q).map((x) => x.key), q).toContain('web_ui_session_timeout')

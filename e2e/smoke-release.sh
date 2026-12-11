@@ -10,8 +10,9 @@ node "$ROOT/e2e/qbt-config.mjs" "$PROFILE" none >/dev/null       # fresh qBittor
 unzip -q "$ZIP" -d "$PROFILE"                                    # "place the files in the qBittorrent folder"
 test -f "$PROFILE/torvia/public/index.html" && test -f "$PROFILE/torvia/private/index.html" || { echo "archive layout wrong"; exit 1; }
 docker rm -f torvia-qbt >/dev/null 2>&1 || true
+# /torvia-alt: a second Web UI folder for the Settings "switch Web UI" E2E test (same files; unused by the smoke test).
 docker run -d --name torvia-qbt -e QBT_LEGAL_NOTICE=confirm -e QBT_WEBUI_PORT=8080 -p 8080:8080 \
-  -v "$PROFILE:/config" "qbittorrentofficial/qbittorrent-nox:$TAG" >/dev/null
+  -v "$PROFILE:/config" -v "$PROFILE/torvia:/torvia-alt:ro" "qbittorrentofficial/qbittorrent-nox:$TAG" >/dev/null
 for _ in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:8080/ && break; sleep 1; done
 
 JAR="$(mktemp)"; PASS=torvia-e2e-password

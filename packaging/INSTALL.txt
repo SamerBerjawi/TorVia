@@ -29,8 +29,11 @@ UPDATE
   inside the live folder one by one: if index.html disappears for a moment, qBittorrent switches
   the alternative WebUI off. Then hard-refresh the browser.
 
-GO BACK TO THE DEFAULT WEBUI
-  Untick "Use alternative WebUI" (or remove WebUI\AlternativeUIEnabled from qBittorrent.conf).
+GO BACK TO THE DEFAULT WEBUI, OR SWITCH TO ANOTHER ONE
+  In Torvia: Settings > Web UI. Turn off "Use an alternative Web UI" for qBittorrent's own WebUI,
+  or enter another WebUI folder. Torvia checks the folder first, then reloads the page into it.
+  Without Torvia: untick "Use alternative WebUI" in qBittorrent's Options
+  (or remove WebUI\AlternativeUIEnabled from qBittorrent.conf).
 
 REQUIREMENTS
   qBittorrent 5.0 or newer (WebAPI 2.11+). Older versions show a warning.

@@ -59,7 +59,7 @@ WebUI\RootFolder=/config/torvia
 ### Updating and going back
 
 - **Update:** extract the new `torvia.zip` *next to* the old folder, then swap the two folder names (don't delete files one by one inside the live folder: qBittorrent switches the alternative WebUI off if `index.html` vanishes for a moment). Hard-refresh the browser afterwards.
-- **Back to the stock WebUI:** untick **Use alternative WebUI** (or remove `WebUI\AlternativeUIEnabled` from `qBittorrent.conf`).
+- **Back to the stock WebUI, or another one:** in Torvia, **Settings → Web UI**: turn off **Use an alternative Web UI** for qBittorrent's own WebUI, or enter another WebUI folder (VueTorrent, say). Torvia first checks that the folder really holds a WebUI, then reloads the page into it. Without Torvia: untick **Use alternative WebUI** in qBittorrent's Options (or remove `WebUI\AlternativeUIEnabled` from `qBittorrent.conf`).
 - **Verify a download:** compare with `SHA256SUMS.txt` from the release page.
 
 Torvia tells you when a new version is out: a banner appears once per release (Settings → About has a switch to turn it off). This check is the only request Torvia makes outside qBittorrent: an anonymous call to GitHub's public releases page, at most once a day.

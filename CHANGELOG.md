@@ -4,6 +4,9 @@ All notable changes to Torvia are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+- **Switch Web UIs from Torvia:** *Settings → Web UI* can turn the alternative Web UI off (back to qBittorrent's built-in Web UI) or point qBittorrent at another Web UI folder, such as VueTorrent. Before saving a folder, Torvia asks qBittorrent whether it really holds a Web UI (`public/index.html`): a wrong folder would make every page fail to load. It then shows how to come back, saves and reloads the page into the new Web UI. Until now the only way out of Torvia was qBittorrent's desktop app or its config file.
+
 ## [0.1.3] - 2026-11-15
 
 Fixes finding the similar-torrent search (it was hidden when search wasn't set up), adds a search plugin manager, and lets you choose how long an idle sign-in lasts.

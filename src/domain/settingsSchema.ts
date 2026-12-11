@@ -4,7 +4,8 @@ import type { Preferences } from '@/api/preferences'
  * Which qBittorrent preferences Torvia exposes, and how.
  * Fields whose key the server does not report (older/newer versions) are hidden, never faked.
  * Web UI port, credentials, certificates and host validation are deliberately absent: a wrong value
- * there locks the user out of the very UI they are editing with.
+ * there locks the user out of the very UI they are editing with. The alternative Web UI folder is exposed so users can
+ * switch UIs, but a new folder is checked on the server before it is saved (see domain/webui.ts).
  */
 export type FieldType = 'bool' | 'int' | 'float' | 'text' | 'select' | 'rate' | 'timeout'
 
@@ -32,6 +33,7 @@ export const SECTIONS = [
   { id: 'queueing', label: 'Queueing' },
   { id: 'seeding', label: 'BitTorrent & seeding' },
   { id: 'signin', label: 'Sign-in' },
+  { id: 'webui', label: 'Web UI' },
   { id: 'advanced', label: 'Advanced' },
 ] as const
 export type SectionId = (typeof SECTIONS)[number]['id']
@@ -85,6 +87,16 @@ export const FIELDS: readonly Field[] = [
     key: 'web_ui_session_timeout', section: 'signin', label: 'Sign out after being idle', type: 'timeout',
     help: 'How long a sign-in lasts without any activity. Torvia keeps the session alive while it is open, so this mostly applies after you close the tab or your device sleeps. “Never” keeps you signed in until you sign out: use it only on devices you trust.',
     keywords: 'session logout log out sign out idle inactivity expire timeout cookie stay signed in',
+  },
+  {
+    key: 'alternative_webui_enabled', section: 'webui', label: 'Use an alternative Web UI', type: 'bool',
+    help: 'Torvia is one. Turn this off to switch to qBittorrent’s built-in Web UI. Saving reloads the page.',
+    keywords: 'theme skin interface built-in builtin stock default original switch vuetorrent files location folder',
+  },
+  {
+    key: 'alternative_webui_path', section: 'webui', label: 'Alternative Web UI folder', type: 'text', enabledBy: 'alternative_webui_enabled',
+    help: 'The folder on the qBittorrent machine (inside the container, for Docker) that holds the Web UI’s “public” and “private” folders. Torvia checks it before saving, then reloads the page into it.',
+    keywords: 'files location root folder path theme skin interface switch vuetorrent',
   },
   { key: 'announce_to_all_trackers', section: 'advanced', label: 'Announce to all trackers in a tier', type: 'bool' },
   { key: 'announce_to_all_tiers', section: 'advanced', label: 'Announce to all tiers', type: 'bool' },

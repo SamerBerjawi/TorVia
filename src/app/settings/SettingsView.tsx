@@ -1,14 +1,31 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { preferencesApi, type Preferences } from '@/api/preferences'
 import { ApiError } from '@/api/transport'
+import { appApi } from '@/api/torrents'
+import { publicFolder, switchPrompt, WEBUI_PATH, webUIFolderProblem, webUISwitch, webUITarget } from '@/domain/webui'
 import { diffPrefs, fromDisplay, idleMinutes, idleSeconds, IDLE_DEFAULT_SECONDS, isActive, SECTIONS, toDisplay, validateField, visibleFields, type Field } from '@/domain/settingsSchema'
 import { run } from '../actions/run'
+import { openDialog } from '../dialogs/dialogStore'
+import { notifyError } from '../feedback/toast'
 import { AppearancePicker } from '../components/AppearancePicker'
 import { LibrarySection } from './LibrarySection'
 import { CURRENT_VERSION, availableUpdate, checkForUpdates, setUpdateChecks, useUpdates } from '../updates'
 import { setNotifyMode, systemNotificationsAvailable, useNotifyMode, type NotifyMode } from '../notifications'
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; prefs: Preferences }
+
+/** Why a Web UI folder can't be used (see domain/webui.ts), or null when it holds one. Other failures throw: nothing is saved then. */
+async function webUIFolderCheck(path: string): Promise<string | null> {
+  try {
+    return webUIFolderProblem(await appApi.directoryContent(publicFolder(path), 'files'))
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 400 || e.status === 404)) return webUIFolderProblem(e.status)
+    throw e
+  }
+}
+
+/** Load the root page again (dropping the hash route): qBittorrent now serves it from the newly chosen Web UI. */
+const reloadIntoNewWebUI = () => window.location.replace(window.location.pathname + window.location.search)
 
 function FieldRow({ field, value, disabled, error, onChange }: { field: Field; value: string | number | boolean | undefined; disabled: boolean; error: string | null; onChange: (v: string | number | boolean) => void }) {
   const id = useId()
@@ -128,6 +145,8 @@ export default function SettingsView() {
   const [draft, setDraft] = useState<Preferences>({})
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
+  /** A Web UI folder the server check refused; shown on the folder field until the path changes. */
+  const [folderProblem, setFolderProblem] = useState<{ path: string; message: string } | null>(null)
 
   const fetchPrefs = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -156,6 +175,8 @@ export default function SettingsView() {
     const e = validateField(f, draft[f.key])
     if (e) errors.set(f.key, e)
   }
+  const webUI = prefs ? webUISwitch(prefs, draft) : null
+  if (folderProblem && webUI?.kind === 'folder' && webUI.path === folderProblem.path && !errors.has(WEBUI_PATH)) errors.set(WEBUI_PATH, folderProblem.message)
 
   if (load.status === 'loading') return <div className="fullscreen" role="status">Loading settings…</div>
   if (load.status === 'error') {
@@ -167,11 +188,36 @@ export default function SettingsView() {
     )
   }
 
+  const send = () => run(() => preferencesApi.set(changes), { success: `Saved ${changed.length} ${changed.length === 1 ? 'setting' : 'settings'}`, failure: 'Could not save settings' })
   const save = async () => {
+    if (webUI) return switchWebUI(webUI)
     setSaving(true)
-    const ok = await run(() => preferencesApi.set(changes), { success: `Saved ${changed.length} ${changed.length === 1 ? 'setting' : 'settings'}`, failure: 'Could not save settings' })
-    if (ok) await fetchPrefs()
+    if (await send()) await fetchPrefs()
     setSaving(false)
+  }
+  /** Changing the served Web UI: refuse a folder without one (it would lock the user out), confirm with the way back, save, reload. */
+  const switchWebUI = async (target: NonNullable<typeof webUI>) => {
+    if (target.kind === 'folder') {
+      setSaving(true)
+      let problem: string | null
+      try {
+        problem = await webUIFolderCheck(target.path)
+      } catch (e) {
+        notifyError('Could not check the Web UI folder, so nothing was saved', e)
+        setSaving(false)
+        return
+      }
+      setSaving(false)
+      if (problem) { setFolderProblem({ path: target.path, message: problem }); return }
+    }
+    openDialog({
+      kind: 'confirm', ...switchPrompt(target, prefs ? webUITarget(prefs) : null), confirmLabel: 'Save and switch',
+      onConfirm: async () => {
+        setSaving(true)
+        if (await send()) reloadIntoNewWebUI()
+        else setSaving(false)
+      },
+    })
   }
 
   return (

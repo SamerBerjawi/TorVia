@@ -561,3 +561,54 @@ test('settings: choose how many idle minutes before sign-out, or turn it off (re
   expect(await serverValue()).toBe(3600)
   expect(errors).toEqual([])
 })
+
+test('settings: switch to another Web UI or the built-in one; a folder without a Web UI is refused (real qBittorrent)', async ({ page }) => {
+  const errors = trackErrors(page)
+  await setAppearance(page, 'graphite')
+  await signIn(page)
+  const server = async () => {
+    const p = (await (await page.request.get('/api/v2/app/preferences')).json()) as { alternative_webui_enabled: boolean; alternative_webui_path: string }
+    return { enabled: p.alternative_webui_enabled, path: p.alternative_webui_path }
+  }
+  const home = await server()
+  const section = page.locator('[data-section="webui"]')
+  const toggle = section.getByRole('switch', { name: /Use an alternative Web UI/ })
+  const folder = section.getByLabel(/Alternative Web UI folder/)
+  const save = page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save', exact: true })
+  try {
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await expect(toggle).toBeChecked()
+    await expect(folder).toHaveValue(home.path)
+
+    // A folder without a Web UI would make every page fail (HTTP 500): it is refused before anything is saved.
+    await folder.fill('/config'); await save.click()
+    await expect(section.getByText(/No Web UI here/)).toBeVisible()
+    await expect(save).toBeDisabled()
+    await folder.fill('relative/folder'); await save.click()
+    await expect(section.getByText(/Enter the full path/)).toBeVisible()
+    expect(await server()).toEqual(home)
+
+    // Another Web UI (run-qbt.sh mounts a second copy at /torvia-alt): confirm with the way back, save, reload from there.
+    await folder.fill('/torvia-alt'); await save.click()
+    const toFolder = page.getByRole('alertdialog', { name: 'Switch to another Web UI?' })
+    await expect(toFolder).toContainText(`to ${home.path}.`)
+    await toFolder.getByRole('button', { name: 'Save and switch' }).click()
+    await expect(page).toHaveURL(/\/$/) // hash route dropped: a fresh load of the root page
+    await expect(page.getByRole('grid', { name: 'Torrents' })).toBeVisible()
+    expect(await server()).toEqual({ enabled: true, path: '/torvia-alt' })
+
+    // Back to qBittorrent's built-in Web UI.
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await toggle.uncheck(); await save.click()
+    const toBuiltin = page.getByRole('alertdialog', { name: 'Switch to qBittorrent’s built-in Web UI?' })
+    await expect(toBuiltin).toContainText('“Files location” to /torvia-alt.')
+    const torviaErrors = [...errors] // the built-in UI's own console output is not ours to judge
+    await toBuiltin.getByRole('button', { name: 'Save and switch' }).click()
+    await expect(page).toHaveTitle(/qBittorrent/)
+    expect((await server()).enabled).toBe(false)
+    // The refused folders answer 404/400 on purpose; nothing else may fail.
+    expect(torviaErrors.filter((e) => !/Failed to load resource/.test(e))).toEqual([])
+  } finally {
+    await page.request.post('/api/v2/app/setPreferences', { form: { json: JSON.stringify({ alternative_webui_enabled: true, alternative_webui_path: home.path }) } })
+  }
+})

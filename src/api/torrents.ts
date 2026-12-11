@@ -1,5 +1,5 @@
 import type { Capabilities } from './capabilities'
-import { ApiError, getText, postOrThrow, request } from './transport'
+import { ApiError, getJson, getText, postOrThrow, request } from './transport'
 
 /** Typed torrent/transfer mutations. `hashes` may be ['all'] where qBittorrent allows it. */
 const h = (hashes: readonly string[]) => hashes.join('|')
@@ -41,6 +41,8 @@ export const appApi = {
   webapiVersion: () => getText('app/webapiVersion'),
   version: () => getText('app/version'),
   defaultSavePath: () => getText('app/defaultSavePath'),
+  /** Absolute paths of the entries in a folder on the qBittorrent machine (≥ 5.0). 404: no such folder; 400: not an absolute path. */
+  directoryContent: (dirPath: string, mode: 'all' | 'dirs' | 'files') => getJson<string[]>(`app/getDirectoryContent?${new URLSearchParams({ dirPath, mode })}`),
 }
 
 export interface AddOptions {
