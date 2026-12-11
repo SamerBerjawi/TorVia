@@ -4,6 +4,21 @@ All notable changes to Torvia are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+- **Switch Web UIs from Torvia:** *Settings → Web UI* can turn the alternative Web UI off (back to qBittorrent's built-in Web UI) or point qBittorrent at another Web UI folder, such as VueTorrent. Before saving a folder, Torvia asks qBittorrent whether it really holds a Web UI (`public/index.html`): a wrong folder would make every page fail to load. It then shows how to come back, saves and reloads the page into the new Web UI. Until now the only way out of Torvia was qBittorrent's desktop app or its config file.
+- **RSS automation switches:** the RSS page has *Fetch feeds automatically* and *Download matching articles automatically* (also in *Settings → RSS*, with the refresh interval). Turning on automatic downloading asks first: qBittorrent then immediately downloads every unread article that an enabled rule matches.
+- **Name and rename feeds:** a feed can get its own name when you add it (it used to be named after the website's host), and feeds and folders can be renamed. Rules can be renamed in their editor.
+- **Category and tags for download rules** are dropdowns: pick from qBittorrent's categories and tags, or type a new name to create one. New names are created in qBittorrent when you save the rule, so cancelling leaves nothing behind.
+- **Rule preview:** each rule's editor lists the articles it matches now (qBittorrent's own matching), updated on every save.
+
+### Changed
+- **One page layout:** Search, RSS, Create, Statistics, Logs and Settings now share the same width, margins and header (title on the left, the page's own controls on the right, staying in view as you scroll), in every style. They used to be anywhere from 380 to 1400 pixels wide. Statistics gets a title, Settings lists its sections in a column beside them, Create shows its tasks beside the form, and inputs have one height everywhere. On narrow screens each page stacks into a single column.
+
+### Fixed
+- Download rules: the category and save path you chose were silently ignored. qBittorrent 5 reads them from a newer part of the rule, which Torvia didn't write; it does now.
+- A feed added while automatic fetching is off stayed empty until you pressed *Refresh*: Torvia now fetches it once when it's added, and shows new articles within seconds instead of at the next 20-second check.
+- The *Download rules* editor was squeezed into a narrow column with oversized fields; it now uses the page width, with the preview beside the form.
+
 ## [0.1.3] - 2026-11-15
 
 Fixes finding the similar-torrent search (it was hidden when search wasn't set up), adds a search plugin manager, and lets you choose how long an idle sign-in lasts.

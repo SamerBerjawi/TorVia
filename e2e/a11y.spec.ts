@@ -9,7 +9,9 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 async function audit(page: Page, where: string) {
   // Toasts fade in and out; wait until none is on screen so we never sample one mid-fade.
   await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined)
-  // Never sample mid-transition (fading toasts and menus have transient, meaningless contrast).
+  // Never sample mid-transition (fading toasts and menus have transient, meaningless contrast). A Base UI popup that
+  // has only just opened hasn't started its transition yet (it is still in data-starting-style), so wait that out first.
+  await page.waitForFunction(() => !document.querySelector('[data-starting-style], [data-ending-style]'), undefined, { timeout: 5_000 }).catch(() => undefined)
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze()
   const summary = violations.map((v) => `${v.id} (${v.impact}) ×${v.nodes.length}: ${v.help}\n    ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('\n    ')}`)
@@ -79,6 +81,22 @@ for (const skin of SKINS) {
       await page.goto('/#/settings')
       await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
       await audit(page, `${skin}/${mode} settings`)
+      await page.goto('/#/rss')
+      await expect(page.getByRole('switch', { name: 'Fetch feeds automatically' })).toBeVisible()
+      await audit(page, `${skin}/${mode} rss feeds`)
+      await page.getByRole('tab', { name: 'Download rules' }).click()
+      const rule = `a11y-${skin}-${mode}`
+      await page.getByLabel('New rule name').fill(rule)
+      await page.getByRole('button', { name: 'Add rule' }).click()
+      await expect(page.getByLabel(`${rule}: must contain`)).toBeVisible()
+      await audit(page, `${skin}/${mode} rss rule editor`)
+      await page.getByRole('combobox', { name: `${rule}: tags` }).click()
+      await page.getByLabel('Find or create a tag').fill('a11y-new')
+      await expect(page.getByRole('option', { name: 'Create “a11y-new”' })).toBeVisible()
+      await audit(page, `${skin}/${mode} rss tag picker`)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: `Delete rule ${rule}` }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
 
       // cleanup
       await page.goto('/#/')

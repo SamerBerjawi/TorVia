@@ -1,14 +1,32 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { preferencesApi, type Preferences } from '@/api/preferences'
 import { ApiError } from '@/api/transport'
+import { appApi } from '@/api/torrents'
+import { publicFolder, switchPrompt, WEBUI_PATH, webUIFolderProblem, webUISwitch, webUITarget } from '@/domain/webui'
 import { diffPrefs, fromDisplay, idleMinutes, idleSeconds, IDLE_DEFAULT_SECONDS, isActive, SECTIONS, toDisplay, validateField, visibleFields, type Field } from '@/domain/settingsSchema'
 import { run } from '../actions/run'
+import { openDialog } from '../dialogs/dialogStore'
+import { notifyError } from '../feedback/toast'
 import { AppearancePicker } from '../components/AppearancePicker'
 import { LibrarySection } from './LibrarySection'
 import { CURRENT_VERSION, availableUpdate, checkForUpdates, setUpdateChecks, useUpdates } from '../updates'
 import { setNotifyMode, systemNotificationsAvailable, useNotifyMode, type NotifyMode } from '../notifications'
+import { Page } from '../components/Page'
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; prefs: Preferences }
+
+/** Why a Web UI folder can't be used (see domain/webui.ts), or null when it holds one. Other failures throw: nothing is saved then. */
+async function webUIFolderCheck(path: string): Promise<string | null> {
+  try {
+    return webUIFolderProblem(await appApi.directoryContent(publicFolder(path), 'files'))
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 400 || e.status === 404)) return webUIFolderProblem(e.status)
+    throw e
+  }
+}
+
+/** Load the root page again (dropping the hash route): qBittorrent now serves it from the newly chosen Web UI. */
+const reloadIntoNewWebUI = () => window.location.replace(window.location.pathname + window.location.search)
 
 function FieldRow({ field, value, disabled, error, onChange }: { field: Field; value: string | number | boolean | undefined; disabled: boolean; error: string | null; onChange: (v: string | number | boolean) => void }) {
   const id = useId()
@@ -128,6 +146,8 @@ export default function SettingsView() {
   const [draft, setDraft] = useState<Preferences>({})
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
+  /** A Web UI folder the server check refused; shown on the folder field until the path changes. */
+  const [folderProblem, setFolderProblem] = useState<{ path: string; message: string } | null>(null)
 
   const fetchPrefs = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -156,51 +176,78 @@ export default function SettingsView() {
     const e = validateField(f, draft[f.key])
     if (e) errors.set(f.key, e)
   }
+  const webUI = prefs ? webUISwitch(prefs, draft) : null
+  if (folderProblem && webUI?.kind === 'folder' && webUI.path === folderProblem.path && !errors.has(WEBUI_PATH)) errors.set(WEBUI_PATH, folderProblem.message)
 
-  if (load.status === 'loading') return <div className="fullscreen" role="status">Loading settings…</div>
+  if (load.status === 'loading') return <Page title="Settings"><p className="panel__empty" role="status">Loading settings…</p></Page>
   if (load.status === 'error') {
     return (
-      <div className="fullscreen" role="alert">
-        <p>{load.message}</p>
-        <button type="button" className="btn" onClick={() => { setLoad({ status: 'loading' }); void fetchPrefs() }}>Try again</button>
-      </div>
+      <Page title="Settings">
+        <div className="panel__empty" role="alert">
+          <p>{load.message}</p>
+          <button type="button" className="btn" onClick={() => { setLoad({ status: 'loading' }); void fetchPrefs() }}>Try again</button>
+        </div>
+      </Page>
     )
   }
 
+  const send = () => run(() => preferencesApi.set(changes), { success: `Saved ${changed.length} ${changed.length === 1 ? 'setting' : 'settings'}`, failure: 'Could not save settings' })
   const save = async () => {
+    if (webUI) return switchWebUI(webUI)
     setSaving(true)
-    const ok = await run(() => preferencesApi.set(changes), { success: `Saved ${changed.length} ${changed.length === 1 ? 'setting' : 'settings'}`, failure: 'Could not save settings' })
-    if (ok) await fetchPrefs()
+    if (await send()) await fetchPrefs()
     setSaving(false)
+  }
+  /** Changing the served Web UI: refuse a folder without one (it would lock the user out), confirm with the way back, save, reload. */
+  const switchWebUI = async (target: NonNullable<typeof webUI>) => {
+    if (target.kind === 'folder') {
+      setSaving(true)
+      let problem: string | null
+      try {
+        problem = await webUIFolderCheck(target.path)
+      } catch (e) {
+        notifyError('Could not check the Web UI folder, so nothing was saved', e)
+        setSaving(false)
+        return
+      }
+      setSaving(false)
+      if (problem) { setFolderProblem({ path: target.path, message: problem }); return }
+    }
+    openDialog({
+      kind: 'confirm', ...switchPrompt(target, prefs ? webUITarget(prefs) : null), confirmLabel: 'Save and switch',
+      onConfirm: async () => {
+        setSaving(true)
+        if (await send()) reloadIntoNewWebUI()
+        else setSaving(false)
+      },
+    })
   }
 
   return (
-    <div className="settings">
-      <header className="settings__head">
-        <h1>Settings</h1>
-        <input type="search" className="settings__search" placeholder="Search settings" aria-label="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </header>
-      <nav className="settings__nav" aria-label="Settings sections">
-        {[...(query.trim() === '' ? [{ id: 'appearance', label: 'Appearance' }] : []), ...SECTIONS.filter((s) => fields.some((f) => f.section === s.id)), ...(query.trim() === '' ? [{ id: 'library', label: 'Categories & tags' }, { id: 'about', label: 'About' }] : [])].map((s) => <a key={s.id} href={`#/settings/${s.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`sec-${s.id}`)?.scrollIntoView({ block: 'start' }) }}>{s.label}</a>)}
-      </nav>
-      <div className="settings__body">
-        {query.trim() === '' && <AppearanceSection />}
-        {SECTIONS.map((s) => {
-          const list = fields.filter((f) => f.section === s.id)
-          if (list.length === 0) return null
-          return (
-            <section key={s.id} className="settings__section" aria-labelledby={`sec-${s.id}`} data-section={s.id}>
-              <h2 id={`sec-${s.id}`}>{s.label}</h2>
-              {list.map((f) => (
-                <FieldRow key={f.key} field={f} value={draft[f.key]} disabled={saving || !isActive(f, draft)} error={errors.get(f.key) ?? null} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />
-              ))}
-            </section>
-          )
-        })}
-        {query.trim() === '' && <LibrarySection />}
-        {query.trim() === '' && <AboutSection />}
-        {fields.length === 0 && <p className="panel__empty">No settings match “{query}”.</p>}
-        <p className="settings__note">Web UI port, credentials and certificates are not editable here, so a typo can’t lock you out. Change them in qBittorrent itself.</p>
+    <Page title="Settings" className="settings" actions={<input type="search" className="page__search" placeholder="Search settings" aria-label="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} />}>
+      <div className="settings__layout">
+        <nav className="settings__nav" aria-label="Settings sections">
+          {[...(query.trim() === '' ? [{ id: 'appearance', label: 'Appearance' }] : []), ...SECTIONS.filter((s) => fields.some((f) => f.section === s.id)), ...(query.trim() === '' ? [{ id: 'library', label: 'Categories & tags' }, { id: 'about', label: 'About' }] : [])].map((s) => <a key={s.id} href={`#/settings/${s.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`sec-${s.id}`)?.scrollIntoView({ block: 'start' }) }}>{s.label}</a>)}
+        </nav>
+        <div className="settings__body">
+          {query.trim() === '' && <AppearanceSection />}
+          {SECTIONS.map((s) => {
+            const list = fields.filter((f) => f.section === s.id)
+            if (list.length === 0) return null
+            return (
+              <section key={s.id} className="settings__section" aria-labelledby={`sec-${s.id}`} data-section={s.id}>
+                <h2 id={`sec-${s.id}`}>{s.label}</h2>
+                {list.map((f) => (
+                  <FieldRow key={f.key} field={f} value={draft[f.key]} disabled={saving || !isActive(f, draft)} error={errors.get(f.key) ?? null} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />
+                ))}
+              </section>
+            )
+          })}
+          {query.trim() === '' && <LibrarySection />}
+          {query.trim() === '' && <AboutSection />}
+          {fields.length === 0 && <p className="panel__empty">No settings match “{query}”.</p>}
+          <p className="settings__note">Web UI port, credentials and certificates are not editable here, so a typo can’t lock you out. Change them in qBittorrent itself.</p>
+        </div>
       </div>
       {changed.length > 0 && (
         <div className="settings__bar" role="region" aria-label="Unsaved changes">
@@ -209,6 +256,6 @@ export default function SettingsView() {
           <button type="button" className="btn btn--accent" disabled={saving || errors.size > 0} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       )}
-    </div>
+    </Page>
   )
 }

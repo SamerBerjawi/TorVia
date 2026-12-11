@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { fakeMagnet, fakeTorrentFile, setAppearance, signIn, trackErrors } from './helpers'
+import { fakeMagnet, fakeTorrentFile, serveFeed, setAppearance, signIn, trackErrors } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -27,33 +27,113 @@ test('logs: shows qBittorrent’s log, filters by level and text', async ({ page
   expect(errors).toEqual([])
 })
 
-test('rss: add and remove a feed, create edit and delete a rule', async ({ page }) => {
+test('rss: name, fetch and rename a feed; rule with a new category and tags, save path and a preview; auto-download switch', async ({ page }) => {
   const errors = trackErrors(page)
+  const id = Date.now()
+  const feed = await serveFeed([`Torvia E2E Show S01E01 1080p ${id}`, `Torvia E2E Show S01E02 1080p ${id}`, `Torvia E2E Show S01E03 720p ${id}`])
+  const category = `E2E RSS ${id}`, tagA = `rss-a-${id}`, tagB = `rss-b-${id}`
+  const api = async <T,>(path: string) => (await (await page.request.get(`/api/v2/${path}`)).json()) as T
+  const pref = async (key: string) => (await api<Record<string, unknown>>('app/preferences'))[key]
   await setAppearance(page, 'graphite')
   await signIn(page)
-  await page.getByRole('link', { name: 'RSS' }).click()
-  const id = Date.now()
-  // Feed (the URL is unreachable on purpose: adding must still work, fetching just fails quietly).
-  await page.getByLabel('Feed URL').fill(`http://torvia-e2e-${id}.invalid/feed.xml`)
-  await page.getByRole('button', { name: 'Add feed' }).click()
-  const feed = page.getByRole('list', { name: 'Feeds' }).getByRole('button', { name: new RegExp(`torvia-e2e-${id}`) })
-  await expect(feed).toBeVisible({ timeout: 10_000 })
-  await feed.click()
-  await page.getByRole('button', { name: /^Remove$/ }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove feed' }).click()
-  await expect(feed).toHaveCount(0, { timeout: 10_000 })
-  // Rule
-  await page.getByRole('tab', { name: 'Download rules' }).click()
-  const rule = `e2e-rule-${id}`
-  await page.getByLabel('New rule name').fill(rule)
-  await page.getByRole('button', { name: 'Add rule' }).click()
-  await page.getByLabel(`${rule}: must contain`).fill('1080p')
-  await page.getByRole('button', { name: 'Save rule' }).click()
-  await expect(page.getByText(`Saved ${rule}`)).toBeVisible()
-  await expect(page.getByText('matches “1080p”')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: `Delete rule ${rule}` }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
-  await expect(page.getByLabel(`Enable rule ${rule}`)).toHaveCount(0, { timeout: 10_000 })
+  try {
+    await page.getByRole('link', { name: 'RSS' }).click()
+
+    // Master switch: turning it on asks first (qBittorrent grabs every unread match at once), turning it off doesn't.
+    const auto = page.getByRole('switch', { name: 'Download matching articles automatically' })
+    await expect(auto).not.toBeChecked()
+    await auto.click()
+    await page.getByRole('alertdialog', { name: 'Download matching articles automatically?' }).getByRole('button', { name: 'Turn on' }).click()
+    await expect(auto).toBeChecked()
+    expect(await pref('rss_auto_downloading_enabled')).toBe(true)
+    await expect(page.getByText(/Feeds aren’t fetched automatically/)).toBeVisible()
+    await auto.click()
+    await expect(auto).not.toBeChecked()
+    expect(await pref('rss_auto_downloading_enabled')).toBe(false)
+
+    // A named feed is fetched right away, even with automatic fetching off.
+    const name = `E2E Shows ${id}`
+    await page.getByLabel('Feed URL').fill(feed.url)
+    await page.getByLabel('Feed name (optional)').fill(name)
+    await page.getByRole('button', { name: 'Add feed' }).click()
+    const feeds = page.getByRole('list', { name: 'Feeds' })
+    await expect(feeds.getByRole('button', { name: new RegExp(name) })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(`Torvia E2E Show S01E01 1080p ${id}`)).toBeVisible({ timeout: 15_000 })
+
+    // Rename it; a taken name is refused before anything is sent.
+    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    const newName = page.getByLabel(`New name for ${name}`)
+    await newName.fill('a\\b')
+    await expect(page.getByText('Names can’t contain “\\”')).toBeVisible()
+    const renamed = `E2E Renamed ${id}`
+    await newName.fill(renamed); await page.getByRole('button', { name: 'Save name' }).click()
+    await expect(feeds.getByRole('button', { name: new RegExp(renamed) })).toBeVisible({ timeout: 10_000 })
+    expect(Object.keys(await api<Record<string, unknown>>('rss/items'))).toContain(renamed)
+
+    // Rule: filter, feed, tags and save path reach qBittorrent where it reads them (torrentParams); the preview shows the matches.
+    await page.getByRole('tab', { name: 'Download rules' }).click()
+    const rule = `e2e-rule-${id}`
+    await page.getByLabel('New rule name').fill(rule)
+    await page.getByRole('button', { name: 'Add rule' }).click()
+    await expect(page.getByText('Choose at least one feed and save to see what matches.')).toBeVisible()
+    await page.getByLabel(`${rule}: must contain`).fill('1080p')
+    await page.getByRole('group', { name: 'Apply to feeds' }).getByLabel(renamed).check()
+    // Category and tags are dropdowns that can create a name; the new names reach qBittorrent when the rule is saved.
+    await page.getByRole('combobox', { name: `${rule}: category` }).click()
+    await page.getByLabel('Find or create a category').fill(category)
+    await page.getByRole('option', { name: `Create “${category}”` }).click()
+    await expect(page.getByRole('combobox', { name: `${rule}: category` })).toContainText(`${category}new`)
+    await page.getByRole('combobox', { name: `${rule}: tags` }).click()
+    const tagSearch = page.getByLabel('Find or create a tag')
+    await tagSearch.fill(tagA); await page.keyboard.press('Enter')
+    await tagSearch.fill(tagB); await page.getByRole('option', { name: `Create “${tagB}”` }).click()
+    await tagSearch.fill('a,b')
+    await expect(page.getByText('Can’t create it: Tags can’t contain commas')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('combobox', { name: `${rule}: tags` })).toContainText(`${tagA}new${tagB}new`)
+    await expect(page.getByText(`Saving also creates category “${category}” and tags “${tagA}”, “${tagB}” in qBittorrent.`)).toBeVisible()
+    await page.getByLabel(`${rule}: save path`).fill('/downloads/rss')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText(`Saved ${rule}`)).toBeVisible()
+    const matches = page.getByRole('list', { name: `Matches in ${renamed}` })
+    await expect(matches.getByRole('listitem')).toHaveCount(2, { timeout: 10_000 })
+    await expect(matches).toContainText(`S01E01 1080p ${id}`)
+    await expect(matches).toContainText(`S01E02 1080p ${id}`)
+    await expect(matches).not.toContainText('720p')
+    type Rule = { mustContain: string; affectedFeeds: string[]; torrentParams: { category: string; tags: string[]; save_path: string; use_auto_tmm?: boolean } }
+    const saved = (await api<Record<string, Rule>>('rss/rules'))[rule]
+    expect(saved?.mustContain).toBe('1080p')
+    expect(saved?.affectedFeeds).toEqual([feed.url])
+    expect(saved?.torrentParams).toMatchObject({ category, tags: [tagA, tagB], save_path: '/downloads/rss', use_auto_tmm: false })
+    expect(Object.keys(await api<Record<string, unknown>>('torrents/categories'))).toContain(category)
+    expect(await api<string[]>('torrents/tags')).toEqual(expect.arrayContaining([tagA, tagB]))
+    await expect(page.getByText(`matches “1080p” · category ${category} · tags ${tagA}, ${tagB}`)).toBeVisible()
+    // Once they exist they are ordinary choices: no "new" mark, nothing more to create.
+    await expect(page.getByRole('combobox', { name: `${rule}: category` })).toHaveText(category)
+    await expect(page.getByText(/Saving also creates/)).toHaveCount(0)
+
+    // Rename the rule from its editor.
+    const ruleRenamed = `${rule}-renamed`
+    await page.getByLabel(`${rule}: name`).fill(ruleRenamed)
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText(`Saved ${ruleRenamed}`)).toBeVisible()
+    await expect(page.getByLabel(`Enable rule ${ruleRenamed}`)).toBeVisible({ timeout: 10_000 })
+    expect(Object.keys(await api<Record<string, unknown>>('rss/rules'))).toEqual(expect.arrayContaining([ruleRenamed]))
+
+    await page.getByRole('button', { name: `Delete rule ${ruleRenamed}` }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rule' }).click()
+    await expect(page.getByLabel(`Enable rule ${ruleRenamed}`)).toHaveCount(0, { timeout: 10_000 })
+    await page.getByRole('tab', { name: 'Feeds & articles' }).click()
+    await feeds.getByRole('button', { name: new RegExp(renamed) }).click()
+    await page.getByRole('button', { name: /^Remove$/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove feed' }).click()
+    await expect(feeds.getByRole('button', { name: new RegExp(renamed) })).toHaveCount(0, { timeout: 10_000 })
+  } finally {
+    await page.request.post('/api/v2/app/setPreferences', { form: { json: JSON.stringify({ rss_auto_downloading_enabled: false }) } })
+    await page.request.post('/api/v2/torrents/removeCategories', { form: { categories: category } })
+    await page.request.post('/api/v2/torrents/deleteTags', { form: { tags: `${tagA},${tagB}` } })
+    await feed.close()
+  }
   expect(errors).toEqual([])
 })
 
@@ -560,4 +640,71 @@ test('settings: choose how many idle minutes before sign-out, or turn it off (re
   await expect(section.getByLabel(/Sign out after being idle/)).toHaveValue('60'); await save()
   expect(await serverValue()).toBe(3600)
   expect(errors).toEqual([])
+})
+
+for (const skin of ['graphite', 'paper', 'signal'] as const) {
+  test(`${skin}: a page's header stays in view however far the page scrolls`, async ({ page }) => {
+    const errors = trackErrors(page)
+    await setAppearance(page, skin, 'light')
+    await signIn(page)
+    await page.goto('/#/settings')
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeInViewport()
+    // The last section is several screens down; jumping there must not take the title and search box with it.
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'About' }).click()
+    await expect(page.getByRole('heading', { name: 'About Torvia', level: 2 })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeInViewport()
+    await expect(page.getByRole('searchbox', { name: 'Search settings' })).toBeInViewport()
+    expect(errors).toEqual([])
+  })
+}
+
+test('settings: switch to another Web UI or the built-in one; a folder without a Web UI is refused (real qBittorrent)', async ({ page }) => {
+  const errors = trackErrors(page)
+  await setAppearance(page, 'graphite')
+  await signIn(page)
+  const server = async () => {
+    const p = (await (await page.request.get('/api/v2/app/preferences')).json()) as { alternative_webui_enabled: boolean; alternative_webui_path: string }
+    return { enabled: p.alternative_webui_enabled, path: p.alternative_webui_path }
+  }
+  const home = await server()
+  const section = page.locator('[data-section="webui"]')
+  const toggle = section.getByRole('switch', { name: /Use an alternative Web UI/ })
+  const folder = section.getByLabel(/Alternative Web UI folder/)
+  const save = page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save', exact: true })
+  try {
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await expect(toggle).toBeChecked()
+    await expect(folder).toHaveValue(home.path)
+
+    // A folder without a Web UI would make every page fail (HTTP 500): it is refused before anything is saved.
+    await folder.fill('/config'); await save.click()
+    await expect(section.getByText(/No Web UI here/)).toBeVisible()
+    await expect(save).toBeDisabled()
+    await folder.fill('relative/folder'); await save.click()
+    await expect(section.getByText(/Enter the full path/)).toBeVisible()
+    expect(await server()).toEqual(home)
+
+    // Another Web UI (run-qbt.sh mounts a second copy at /torvia-alt): confirm with the way back, save, reload from there.
+    await folder.fill('/torvia-alt'); await save.click()
+    const toFolder = page.getByRole('alertdialog', { name: 'Switch to another Web UI?' })
+    await expect(toFolder).toContainText(`to ${home.path}.`)
+    await toFolder.getByRole('button', { name: 'Save and switch' }).click()
+    await expect(page).toHaveURL(/\/$/) // hash route dropped: a fresh load of the root page
+    await expect(page.getByRole('grid', { name: 'Torrents' })).toBeVisible()
+    expect(await server()).toEqual({ enabled: true, path: '/torvia-alt' })
+
+    // Back to qBittorrent's built-in Web UI.
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await toggle.uncheck(); await save.click()
+    const toBuiltin = page.getByRole('alertdialog', { name: 'Switch to qBittorrent’s built-in Web UI?' })
+    await expect(toBuiltin).toContainText('“Files location” to /torvia-alt.')
+    const torviaErrors = [...errors] // the built-in UI's own console output is not ours to judge
+    await toBuiltin.getByRole('button', { name: 'Save and switch' }).click()
+    await expect(page).toHaveTitle(/qBittorrent/)
+    expect((await server()).enabled).toBe(false)
+    // The refused folders answer 404/400 on purpose; nothing else may fail.
+    expect(torviaErrors.filter((e) => !/Failed to load resource/.test(e))).toEqual([])
+  } finally {
+    await page.request.post('/api/v2/app/setPreferences', { form: { json: JSON.stringify({ alternative_webui_enabled: true, alternative_webui_path: home.path }) } })
+  }
 })
