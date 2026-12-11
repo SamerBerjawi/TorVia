@@ -642,6 +642,22 @@ test('settings: choose how many idle minutes before sign-out, or turn it off (re
   expect(errors).toEqual([])
 })
 
+for (const skin of ['graphite', 'paper', 'signal'] as const) {
+  test(`${skin}: a page's header stays in view however far the page scrolls`, async ({ page }) => {
+    const errors = trackErrors(page)
+    await setAppearance(page, skin, 'light')
+    await signIn(page)
+    await page.goto('/#/settings')
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeInViewport()
+    // The last section is several screens down; jumping there must not take the title and search box with it.
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'About' }).click()
+    await expect(page.getByRole('heading', { name: 'About Torvia', level: 2 })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeInViewport()
+    await expect(page.getByRole('searchbox', { name: 'Search settings' })).toBeInViewport()
+    expect(errors).toEqual([])
+  })
+}
+
 test('settings: switch to another Web UI or the built-in one; a folder without a Web UI is refused (real qBittorrent)', async ({ page }) => {
   const errors = trackErrors(page)
   await setAppearance(page, 'graphite')

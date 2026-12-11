@@ -15,9 +15,11 @@
 @media (max-width: 800px) { :root { --page-gutter: 16px; } }
 @media (max-width: 640px) { :root { --page-gutter: 12px; } }
 .main--page { overflow-y: auto; background: var(--bg); }
-.page { container: page / inline-size; width: 100%; max-width: calc(var(--page-max) + 2 * var(--page-gutter)); min-height: 100%; margin: 0 auto; padding: 0 var(--page-gutter) var(--page-gutter); display: flex; flex-direction: column; gap: 16px; }
-/* Fill pages keep the header in place; their list, table or split view takes the remaining height and scrolls. */
-.page--fill { height: 100%; min-height: 0; }
+.page { container: page / inline-size; width: 100%; max-width: calc(var(--page-max) + 2 * var(--page-gutter)); flex: none; min-height: 100%; margin: 0 auto; padding: 0 var(--page-gutter) var(--page-gutter); display: flex; flex-direction: column; gap: 16px; }
+/* A page is as tall as its content (it must not shrink to the window, or the sticky header would scroll away with the
+   overflow). Fill pages are exactly the window's height instead: their list, table or split view takes what is left and
+   scrolls, and the header stays in place. */
+.page--fill { flex: 1 1 0; min-height: 0; }
 .page__head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: var(--page-head); padding: 12px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
 .page__title { margin: 0; flex: 1 1 auto; font: 600 20px/28px var(--font-display); color: var(--text); }
 .page__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
